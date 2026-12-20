@@ -9,13 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/mahopon/tf-deployment/prompts"
 	"github.com/spf13/cobra"
 )
-
-type LLMClient interface {
-	Ask(prompt string) (string, error)
-}
 
 const (
 	projectName = "TF Deployment"
@@ -24,7 +19,7 @@ const (
 	moduleDir   = "000-ecr"
 )
 
-func cli(llm LLMClient) {
+func cli() {
 	root := &cobra.Command{
 		Use:           "tf-deployment",
 		Short:         projectName,
@@ -36,9 +31,9 @@ func cli(llm LLMClient) {
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	root.AddCommand(
-		terraformCommand("plan", "Terraform plan", llm),
-		terraformCommand("show", "Show saved Terraform plan", llm),
-		terraformCommand("deploy", "Terraform apply", llm),
+		terraformCommand("plan", "Terraform plan"),
+		terraformCommand("show", "Show saved Terraform plan"),
+		terraformCommand("deploy", "Terraform apply"),
 		&cobra.Command{
 			Use:   "version",
 			Short: "Show version",
@@ -57,7 +52,7 @@ func cli(llm LLMClient) {
 	}
 }
 
-func terraformCommand(name, description string, llm LLMClient) *cobra.Command {
+func terraformCommand(name, description string) *cobra.Command {
 	var module string
 	var summary bool
 	command := &cobra.Command{
@@ -93,7 +88,7 @@ func terraformCommand(name, description string, llm LLMClient) *cobra.Command {
 					return fmt.Errorf("check saved Terraform plan: %w", err)
 				}
 				if summary {
-					return summarizeTerraformPlan(cmd, llm, dir, plan)
+					return summarizeTerraformPlan(cmd, dir, plan)
 				}
 				return runTerraform(cmd, dir, stdout, "show", plan)
 			}
@@ -106,14 +101,14 @@ func terraformCommand(name, description string, llm LLMClient) *cobra.Command {
 			if err := runTerraform(cmd, dir, io.Discard, "plan", "-out="+plan); err != nil {
 				return err
 			}
-			return summarizeTerraformPlan(cmd, llm, dir, plan)
+			return summarizeTerraformPlan(cmd, dir, plan)
 		},
 	}
 	if name == "show" {
 		command.DisableFlagParsing = false
 		command.Args = cobra.NoArgs
 		command.Flags().StringVarP(&module, "module", "m", "", "Terraform module ID")
-		command.Flags().BoolVar(&summary, "summary", false, "Summarize the saved plan with the LLM")
+		command.Flags().BoolVar(&summary, "summary", false, "Summarize the saved Terraform plan")
 	}
 	return command
 }
@@ -145,21 +140,15 @@ func validateModule(module string) error {
 	return nil
 }
 
-func summarizeTerraformPlan(cmd *cobra.Command, llm LLMClient, dir, plan string) error {
-	var planText bytes.Buffer
-	if err := runTerraform(cmd, dir, &planText, "show", "-no-color", plan); err != nil {
+func summarizeTerraformPlan(cmd *cobra.Command, dir, plan string) error {
+	var planJSON bytes.Buffer
+	if err := runTerraform(cmd, dir, &planJSON, "show", "-json", plan); err != nil {
 		return err
 	}
-	prompt, err := prompts.RenderSummary(planText.String())
-	if err != nil {
-		return fmt.Errorf("render Terraform summary prompt: %w", err)
-	}
-	summary, err := llm.Ask(prompt)
-	if err != nil {
+	if err := writePlanSummary(cmd.OutOrStdout(), planJSON.Bytes()); err != nil {
 		return fmt.Errorf("summarize Terraform plan: %w", err)
 	}
-	_, err = fmt.Fprintln(cmd.OutOrStdout(), summary)
-	return err
+	return nil
 }
 
 func runTerraform(cmd *cobra.Command, dir string, stdout io.Writer, args ...string) error {

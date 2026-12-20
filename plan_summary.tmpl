@@ -1,0 +1,35 @@
+{{define "resourceList"}}{{range $index, $resource := .}}{{listNumber $index}}. {{$resource.Name}}
+{{range $resource.LineItem}}{{"\t"}}- {{.}}
+{{end}}{{end}}{{end -}}
+---
+Overview
+---
+
+{{.Overview}}
+---
+Additions
+---
+
+{{template "resourceList" .Additions.Entries}}
+---
+Updates
+---
+
+{{template "resourceList" .Updates.Entries}}
+---
+Replacements
+---
+
+{{template "resourceList" .Replacements.Entries}}
+---
+Destroyed
+---
+
+{{template "resourceList" .Destroyed.Entries}}
+{{if .Other.Entries -}}
+---
+Other Changes
+---
+
+{{template "resourceList" .Other.Entries}}
+{{end -}}
